@@ -9,11 +9,11 @@
       "Bash(*)",
       "Edit(*)",
       "Write(*)",
-      "Read(*)",
+      "Read",
       "WebFetch(*)",
-      "Glob(*)",
-      "Grep(*)",
-      "NotebookEdit(*)"
+      "Glob",
+      "Grep",
+      "NotebookEdit"
     ],
     "deny": [
       "Read(.env)"
