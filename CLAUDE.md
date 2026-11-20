@@ -8,8 +8,10 @@ container: the global `CLAUDE.md`, `settings.json`, agents and UADF.
 
 - **`config/`** is mounted read-only at `/mosh-config`, and `config/launch.sh` copies it
   into `~/.claude` on every launch. Edits apply at the next `mosh` launch, with no rebuild
-  and no `mosh fresh`. This copy merges files in, so a file deleted from `config/` stays
-  in existing containers until removed there.
+  and no `mosh fresh`. Directories are merged in, so a file deleted from `config/` stays
+  in existing containers until removed there. Single files (`settings.json`, `CLAUDE.md`,
+  `mcp.json`, `statusline.sh`) are overwritten, so a setting changed inside a container
+  (for example with `/tui`) is lost at the next launch. Put it in `config/settings.json`.
 - **Environment variables (`.env`) and port mappings** are fixed when the container is
   created. Changing them needs `mosh fresh`.
 - **`mosh build`** is rarely needed: the Containerfile copies only
