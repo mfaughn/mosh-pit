@@ -2,83 +2,6 @@
 
 Older entries: [JOURNAL_ARCHIVE.md](JOURNAL_ARCHIVE.md).
 
-## Session Handoff — 2026-11-13 19:36
-
-### Completed This Session
-Picked up the 11-12 handoff. The bullets added under that entry ("Update after the
-handoff") give the detail; in short:
-
-- **Rebuild and recreate checked** in this container: the image is rebuilt (`dcg` 0.16.0),
-  `NoNewPrivs: 1`, auto mode is on, and the five default plugins installed. Found that
-  Playwright build 1254 moved the Chromium headless shell, so Playwright MCP fell back to
-  full Chromium, which crashes. `launch.sh` now finds both layouts (`c8e8507`). Not tested
-  with the MCP itself; the user deferred that until they next need Playwright.
-- **Docs:** `NOTES.md` brought up to date, the `web-researcher` agent stopped calling the
-  blocked WebSearch tool (`c8e8507`). The GitHub UADF repo was archived, with a README
-  pointing to `config/uadf/`.
-- **mosh v6** (`d34e661`): every `mosh` launch updates Claude Code (before, only new
-  containers did), and new containers join a shared Podman network, `websearch`, so they
-  reach the host's SearXNG at `http://searxng:8080`. Search instructions now try SearXNG
-  first, then Bing. **Verified on the Mac by the user:** SearXNG answers from a fresh
-  container, published ports still work, and launching prints "Updating Claude Code".
-- **Fixed a regression I caused:** an in-place `sed` edit dropped `mosh`'s execute bit,
-  so `mosh fresh` failed with "permission denied" (`703367b`).
-- **Default plugins:** dropped `code-review`, `code-simplifier`, `ralph-loop` and
-  `commit-commands`, and kept `frontend-design` (`c1acbff`).
-- **Transmissions mailbox merged** (`e011f9d`, ADR-0002 Accepted). A desktop app session
-  wrote it: a `transmissions/` folder per project, `tx-*` skills and an inbox hook in every
-  container, and `mosh tx init|status`. Review found and fixed two ways a container could
-  reach the host (`6d44a42`). The desktop side then hardened its own skill (`146ce49`).
-- Pushed to `origin/main`. The `tx-transmissions` branch was deleted after merging.
-
-### Current State
-- Branch: `main`, level with `origin/main`. Last commit before this entry: `5a13fcc`
-  Record the desktop side's transmissions security answer.
-- Nothing left uncommitted.
-- Verification: no test suite. `bash -n` and `shellcheck` on every changed script
-  (`mosh` and `launch.sh` keep 3 older notes each; the transmissions scripts are clean).
-  The new `mosh` functions were run against a fake `podman`. The mailbox was tested end to
-  end in a scratch project, and both security attacks were reproduced before the fix and
-  shown blocked after. mosh v6 was confirmed on the Mac by the user.
-
-### Next Steps
-1. **Test the mailbox in a real container.** In a project: `mosh tx init`, have the desktop
-   send a message, then check that the container announces it, that `/tx-inbox` processes
-   it, and that auto mode doesn't block the `tx.sh` calls.
-2. Run `mosh tx init` on the Mac once, to confirm it works under macOS's bash 3.2.
-3. Recreate the other projects with `mosh fresh` when convenient. Until then they search
-   through Bing and lack `no-new-privileges`.
-4. The user's own TODO list: run `/doctor prompt-audit`; finish tx integration with the
-   desktop app.
-
-### Open Questions / Blockers
-- **Lasting facts proposed for the project `CLAUDE.md`** (awaiting the user's answer):
-  don't edit scripts with `sed -i` and check `git diff --summary` for mode changes; the
-  desktop app and the container share one working tree, so only one should edit at a time;
-  changing `config/transmissions/tx.sh` means updating the copy and checksum in the
-  desktop's `tx-desktop` skill.
-- Playwright MCP after the path fix is untested (deferred by the user).
-- The GitHub token is still a classic PAT with admin scopes. The user isn't planning to
-  replace it, so `gh` stays logged out.
-
-### Things Worth Not Rediscovering
-- **Only a new container used to get a Claude Code update.** Containers have
-  `DISABLE_AUTOUPDATER=1`, so resumed containers stayed on their creation-day version until
-  mosh v6. Checked from this container's single installed version and its timestamp.
-- **SearXNG on the host is published only on the Mac's `127.0.0.1:8888`, on purpose**
-  (no login, rate limiter off). Containers reach it through the `websearch` network on
-  its internal port 8080, not through `host.containers.internal:8888`, which is refused.
-- **`sed -i` here can drop a file's execute bit** (it did to `mosh`, 755 → 644).
-- **Anything in `/workspace` is writable from the container, so the Mac must never run or
-  write through it blindly.** That was the root of both transmissions bugs: running the
-  project's `tx.sh`, and following planted symlinks. The desktop's sandbox has the same
-  issue, because it can write to every connected folder.
-- **Playwright's browser directory layout changes between builds**, not only the version
-  number. Full Chromium crashes in these containers ("Target page, context or browser has
-  been closed"); the headless shell works.
-- **Setting a plugin to `false` in `enabledPlugins` disables an installed plugin.**
-  Checked with `claude plugin list --json` under an isolated `CLAUDE_CONFIG_DIR`.
-
 ## Session Handoff — 2026-11-13 20:15
 
 ### Completed This Session
@@ -214,3 +137,92 @@ This entry covers two sessions: one before the user resized the Podman VM, and o
   `CLAUDE_CODE_NO_FLICKER=1` forces fullscreen.
 - Measured cost of an idle mosh container: Claude Code about 400 MB resident, with a
   container peak of about 865 MB in light use.
+
+## Session Handoff — 2026-12-08 15:41
+
+This entry covers questions answered in one long session (2026-11-20 to 2026-12-08).
+Only one commit came out of it. The rest is findings and decisions still open.
+
+### Completed This Session
+- **Project `CLAUDE.md` corrected** (`1590bd0`, pushed): `launch.sh` merges
+  directories but overwrites single files (`settings.json`, `CLAUDE.md`, `mcp.json`,
+  `statusline.sh`), so settings changed inside a container are lost at the next launch.
+- **Code Mode investigated and dropped by the user.** It can't run in this setup (see
+  "Things Worth Not Rediscovering"). Nothing was changed.
+- **The user's `.env` reviewed** (the user ran `cat` on it; a deny rule stops Claude
+  reading it). Syntax is fine. The user still needs to make these edits, since Claude
+  can't edit `.env` either:
+  - delete the duplicate `GOOGLE_CLOUD_LOCATION` line;
+  - update the model IDs in the comments (they show `claude-opus-5` and
+    `claude-sonnet-4-6`; the live aliases are the `-5-5` models).
+- **Listed the models on the NIST gateway**: 20, including `itl-airms/claude-fable-5-2`,
+  `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, plus `gemini-3.8-flash`
+  and `gemini-4-argon`. The container's tier aliases already point at the newest of each
+  family, so nothing needed changing.
+- **NIST's AI tool policy** saved to auto memory: no software whitelist (IT flags
+  installed software that needs updates), no models of Chinese origin, European models a
+  gray area.
+- **Docker Desktop**: checked that mosh-pit doesn't depend on it. `mosh` prefers Podman
+  and never uses Compose. The user updated Docker Desktop and kept it installed.
+
+### Current State
+- Branch: `main`, level with `origin/main` before this entry. Last commit before it:
+  `1590bd0` Note that launch.sh overwrites single config files.
+- Nothing left uncommitted.
+- Verification: the only commit is a doc change, checked by reading the diff. The
+  findings below say how each was tested.
+
+### Next Steps
+1. **User edits `.env`**: the duplicate line and the stale comments listed above.
+2. **Decide whether `.env` changes should apply without `mosh fresh`.** Today `.env` goes
+   only to `podman run --env-file` at container creation (`mosh:608`); a resumed container
+   gets `podman start` plus `podman exec` with no `.env` at all. Options offered:
+   (1, recommended) also pass the resolved `.env` to `podman exec` at `mosh:909` and
+   `mosh:1026`, the way the port variables already are, about ten lines; removed
+   variables would still need `fresh`. (2) Option 1 plus blanking removed variables.
+   (3) Leave it as is.
+3. **Test Codex against the user's Azure OpenAI endpoint.** Needs `mosh fresh` in this
+   project (the container doesn't yet have `AZURE_SUBSCRIPTION_KEY_1`), then the
+   endpoint URL and a deployment name from the user. Test a plain request and a tool call
+   against `/responses`. If the URL is `*.azure-api.net` (Azure API Management), the key
+   goes in an `Ocp-Apim-Subscription-Key` header (Codex: `env_http_headers`) rather
+   than `env_key`.
+4. Still open from the previous entry: the `Edit(*)`/`Write(*)` decision, `mosh fresh`
+   in the other projects, `mosh tx init`, the end-to-end mailbox test.
+
+### Open Questions / Blockers
+- **The Google variables in `.env` won't be enough to use Vertex from a container.**
+  `GOOGLE_CLOUD_PROJECT` isn't forwarded, and `mosh` mounts gcloud credentials only
+  when Claude Code itself is in Vertex mode (`mosh:612`); this container has no
+  `~/.config/gcloud`. It's unknown what in the containers needs them. Mounting
+  credentials separately would be a `mosh` design change.
+- **Every key in `.env` reaches every container** (Azure, RHCAT, HL7 Jira/Confluence/Zulip,
+  GitHub), because `.env` is shared. Per-project variables don't exist. Raised, no
+  decision.
+- Playwright MCP after `c8e8507` is still untested. `gh` stays logged out (admin-scoped
+  PAT).
+
+### Things Worth Not Rediscovering
+- **Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) needs Anthropic's own API.** Tested
+  by starting real interactive sessions in a pseudo-terminal with an isolated
+  `CLAUDE_CONFIG_DIR`. Through the NIST gateway, and in direct Vertex mode
+  (`CLAUDE_CODE_USE_VERTEX=1`, placeholder project): *"for now it only works with the
+  Anthropic API"*. With agent teams on: *"it can't be used together with agent teams
+  yet"*. Under `claude -p`: *"only works in the interactive terminal"*. The child session
+  inherits `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` from the parent's environment, so it
+  must be `env -u`'d to test without it.
+- **How `.env` forwards host variables**: `NAME=${HOSTNAME_VAR:-}` (`.env` is at the repo
+  root, shared by all projects). The `${NAME:-}` form is re-read from a fresh login shell
+  at each launch (`refresh_referenced_host_vars`, `mosh:507`); plain `$NAME` takes the
+  launching terminal's possibly stale value. `.env.example` still shows
+  `ANTHROPIC_API_KEY=$NIST_LITELLM_KEY`, the plain form. Five names are cleared before
+  `.env` is read (`mosh:562`), so they can't refer to themselves. Empty values are dropped.
+- **The NIST gateway speaks OpenAI's API too.** `/v1/chat/completions` and
+  `/v1/responses` both answered with `itl-airms/claude-sonnet-5-5`, and a function-tool
+  call through `/v1/responses` came back correctly. Tested with `curl` and the gateway
+  key. Codex supports only the Responses API (its config reference, `wire_api`).
+- `/v1/models` on the gateway gives the same placeholder `created` date and
+  `owned_by: "openai"` for every model, so it can't tell you when a model appeared.
+- **Multi-directory containers are named after all folder names**
+  (`mosh ~/p/fe ~/p/be` → `cc-fe-be`), so each set of directories is a separate
+  container. `new` and `fresh` take the same list.

@@ -1270,3 +1270,80 @@ reason no longer holds. Branch `chore/instruction-review`, merged to `main`:
   with symlinks. **Consequence:** any change to `config/transmissions/tx.sh` must be followed
   by updating the copy and checksum in `tx-desktop` from a desktop session. Verified that
   the checksum matches `tx.sh` on `main`.
+
+## Session Handoff — 2026-11-13 19:36
+
+### Completed This Session
+Picked up the 11-12 handoff. The bullets added under that entry ("Update after the
+handoff") give the detail; in short:
+
+- **Rebuild and recreate checked** in this container: the image is rebuilt (`dcg` 0.16.0),
+  `NoNewPrivs: 1`, auto mode is on, and the five default plugins installed. Found that
+  Playwright build 1254 moved the Chromium headless shell, so Playwright MCP fell back to
+  full Chromium, which crashes. `launch.sh` now finds both layouts (`c8e8507`). Not tested
+  with the MCP itself; the user deferred that until they next need Playwright.
+- **Docs:** `NOTES.md` brought up to date, the `web-researcher` agent stopped calling the
+  blocked WebSearch tool (`c8e8507`). The GitHub UADF repo was archived, with a README
+  pointing to `config/uadf/`.
+- **mosh v6** (`d34e661`): every `mosh` launch updates Claude Code (before, only new
+  containers did), and new containers join a shared Podman network, `websearch`, so they
+  reach the host's SearXNG at `http://searxng:8080`. Search instructions now try SearXNG
+  first, then Bing. **Verified on the Mac by the user:** SearXNG answers from a fresh
+  container, published ports still work, and launching prints "Updating Claude Code".
+- **Fixed a regression I caused:** an in-place `sed` edit dropped `mosh`'s execute bit,
+  so `mosh fresh` failed with "permission denied" (`703367b`).
+- **Default plugins:** dropped `code-review`, `code-simplifier`, `ralph-loop` and
+  `commit-commands`, and kept `frontend-design` (`c1acbff`).
+- **Transmissions mailbox merged** (`e011f9d`, ADR-0002 Accepted). A desktop app session
+  wrote it: a `transmissions/` folder per project, `tx-*` skills and an inbox hook in every
+  container, and `mosh tx init|status`. Review found and fixed two ways a container could
+  reach the host (`6d44a42`). The desktop side then hardened its own skill (`146ce49`).
+- Pushed to `origin/main`. The `tx-transmissions` branch was deleted after merging.
+
+### Current State
+- Branch: `main`, level with `origin/main`. Last commit before this entry: `5a13fcc`
+  Record the desktop side's transmissions security answer.
+- Nothing left uncommitted.
+- Verification: no test suite. `bash -n` and `shellcheck` on every changed script
+  (`mosh` and `launch.sh` keep 3 older notes each; the transmissions scripts are clean).
+  The new `mosh` functions were run against a fake `podman`. The mailbox was tested end to
+  end in a scratch project, and both security attacks were reproduced before the fix and
+  shown blocked after. mosh v6 was confirmed on the Mac by the user.
+
+### Next Steps
+1. **Test the mailbox in a real container.** In a project: `mosh tx init`, have the desktop
+   send a message, then check that the container announces it, that `/tx-inbox` processes
+   it, and that auto mode doesn't block the `tx.sh` calls.
+2. Run `mosh tx init` on the Mac once, to confirm it works under macOS's bash 3.2.
+3. Recreate the other projects with `mosh fresh` when convenient. Until then they search
+   through Bing and lack `no-new-privileges`.
+4. The user's own TODO list: run `/doctor prompt-audit`; finish tx integration with the
+   desktop app.
+
+### Open Questions / Blockers
+- **Lasting facts proposed for the project `CLAUDE.md`** (awaiting the user's answer):
+  don't edit scripts with `sed -i` and check `git diff --summary` for mode changes; the
+  desktop app and the container share one working tree, so only one should edit at a time;
+  changing `config/transmissions/tx.sh` means updating the copy and checksum in the
+  desktop's `tx-desktop` skill.
+- Playwright MCP after the path fix is untested (deferred by the user).
+- The GitHub token is still a classic PAT with admin scopes. The user isn't planning to
+  replace it, so `gh` stays logged out.
+
+### Things Worth Not Rediscovering
+- **Only a new container used to get a Claude Code update.** Containers have
+  `DISABLE_AUTOUPDATER=1`, so resumed containers stayed on their creation-day version until
+  mosh v6. Checked from this container's single installed version and its timestamp.
+- **SearXNG on the host is published only on the Mac's `127.0.0.1:8888`, on purpose**
+  (no login, rate limiter off). Containers reach it through the `websearch` network on
+  its internal port 8080, not through `host.containers.internal:8888`, which is refused.
+- **`sed -i` here can drop a file's execute bit** (it did to `mosh`, 755 → 644).
+- **Anything in `/workspace` is writable from the container, so the Mac must never run or
+  write through it blindly.** That was the root of both transmissions bugs: running the
+  project's `tx.sh`, and following planted symlinks. The desktop's sandbox has the same
+  issue, because it can write to every connected folder.
+- **Playwright's browser directory layout changes between builds**, not only the version
+  number. Full Chromium crashes in these containers ("Target page, context or browser has
+  been closed"); the headless shell works.
+- **Setting a plugin to `false` in `enabledPlugins` disables an installed plugin.**
+  Checked with `claude plugin list --json` under an isolated `CLAUDE_CONFIG_DIR`.
